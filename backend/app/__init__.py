@@ -1,0 +1,2 @@
+"""InterviewOS FastAPI application."""
+

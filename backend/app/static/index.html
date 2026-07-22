@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>InterviewOS</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧭</text></svg>" />
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="hero">
+        <p class="eyebrow">HERMES-POWERED WORKSPACE</p>
+        <h1>InterviewOS</h1>
+        <p>让自治编排 Agent 组建专业协作团队，读懂 JD、定制简历并准备面试。</p>
+      </header>
+
+      <section class="panel input-panel">
+        <div class="field-grid">
+          <label>
+            <span>目标公司</span>
+            <input id="company" placeholder="例如：Acme AI" />
+          </label>
+          <label>
+            <span>目标岗位</span>
+            <input id="position" placeholder="例如：Agent 工程师" />
+          </label>
+        </div>
+
+        <label>
+          <span>职位描述（JD）</span>
+          <textarea id="jd" rows="9" placeholder="粘贴完整 JD……"></textarea>
+        </label>
+
+        <label class="upload">
+          <span>LaTeX 简历</span>
+          <input id="resume" type="file" accept=".tex,text/plain" />
+          <small>仅接受 UTF-8 的 .tex 文件，第一版不会在线编译 PDF。</small>
+        </label>
+
+        <label>
+          <span>可补充进简历的相关工作（选填）</span>
+          <textarea id="related-work" rows="6" placeholder="例如：做过的相关项目、承担的职责、使用的技术、可量化成果等。简历编辑 Agent 会把这些内容作为素材。"></textarea>
+          <small>请只填写真实经历；内容会作为补充 prompt 发送给简历编辑 Agent。</small>
+        </label>
+
+        <button id="start" type="button">开始智能定制</button>
+        <p id="notice" class="notice" aria-live="polite"></p>
+      </section>
+
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">WORKFLOW</p>
+            <h2>Agent 运行状态</h2>
+          </div>
+          <span class="phase">等待任务</span>
+        </div>
+
+        <div class="agents">
+          <article class="agent-card" data-agent="orchestrator">
+            <span class="status-dot"></span>
+            <div>
+              <strong>自治编排 Agent</strong>
+              <p>规划任务、并行委派专业子 Agent、审阅并汇总交付</p>
+              <ul class="agent-events" aria-live="polite"></ul>
+            </div>
+            <time>等待中</time>
+          </article>
+        </div>
+      </section>
+
+      <section id="results" class="panel empty-result">
+        <p class="eyebrow">RESULT</p>
+        <h2>分析结果将在这里出现</h2>
+        <p>后续将提供 JD 分析、LaTeX Diff、修改后简历和面试准备建议。</p>
+      </section>
+    </main>
+    <script src="/static/app.js"></script>
+  </body>
+</html>

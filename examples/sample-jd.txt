@@ -1,0 +1,5 @@
+We are looking for an Agent Engineer with practical experience designing,
+operating, and evaluating multi-agent workflows. The candidate should be able
+to explain task decomposition, context isolation, tool permissions, failure
+handling, cost control, and objective result validation.
+

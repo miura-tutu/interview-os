@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.env
+deploy/.env.production
+hermes-data/
+dist/
+build/
+*.egg-info/
+.DS_Store

@@ -1,0 +1,9 @@
+.git
+.venv
+.env
+deploy/.env.production
+__pycache__
+.pytest_cache
+*.pyc
+*.egg-info
+hermes-data

@@ -1,0 +1,35 @@
+name: Sync production images to UHub
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Log in to UHub
+        env:
+          UHUB_USERNAME: ${{ secrets.UHUB_USERNAME }}
+          UHUB_PASSWORD: ${{ secrets.UHUB_PASSWORD }}
+        run: echo "$UHUB_PASSWORD" | docker login uhub.service.ucloud.cn --username "$UHUB_USERNAME" --password-stdin
+
+      - name: Sync Python
+        run: |
+          docker pull python:3.11-slim
+          docker tag python:3.11-slim uhub.service.ucloud.cn/miura-interview-os/python:3.11-slim
+          docker push uhub.service.ucloud.cn/miura-interview-os/python:3.11-slim
+
+      - name: Sync Caddy
+        run: |
+          docker pull caddy:2-alpine
+          docker tag caddy:2-alpine uhub.service.ucloud.cn/miura-interview-os/caddy:2-alpine
+          docker push uhub.service.ucloud.cn/miura-interview-os/caddy:2-alpine
+
+      - name: Sync Hermes Agent
+        run: |
+          docker pull nousresearch/hermes-agent:v2026.7.20
+          docker tag nousresearch/hermes-agent:v2026.7.20 uhub.service.ucloud.cn/miura-interview-os/hermes-agent:v2026.7.20
+          docker push uhub.service.ucloud.cn/miura-interview-os/hermes-agent:v2026.7.20

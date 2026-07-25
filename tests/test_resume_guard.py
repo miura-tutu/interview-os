@@ -20,12 +20,22 @@ Python and FastAPI
 \end{document}
 """
 
+ITEM_RESUME = r"""\documentclass{article}
+\begin{document}
+\section*{Projects}
+\begin{itemize}
+  \item Built personal Python automation projects.
+\end{itemize}
+\end{document}
+"""
+
 
 def test_structured_edits_preserve_template_and_escape_latex() -> None:
     validation = apply_resume_edits(
         RESUME,
         (
             ResumeEdit(
+                operation="replace_text",
                 target="Built personal Python automation projects.",
                 replacement="Built InterviewOS for R&D workflows with Python & FastAPI.",
                 reason="Match the role",
@@ -44,6 +54,7 @@ def test_edit_cannot_touch_preamble() -> None:
         RESUME,
         (
             ResumeEdit(
+                operation="replace_text",
                 target=r"\newcommand{\brand}{InterviewOS}",
                 replacement="unsafe",
                 reason="unsafe",
@@ -61,6 +72,7 @@ def test_replacement_cannot_inject_latex_structure() -> None:
         RESUME,
         (
             ResumeEdit(
+                operation="replace_text",
                 target="Python and FastAPI",
                 replacement=r"\renewcommand{\rmdefault}{broken}",
                 reason="unsafe",
@@ -82,6 +94,7 @@ def test_ambiguous_target_falls_back_to_original() -> None:
         duplicate,
         (
             ResumeEdit(
+                operation="replace_text",
                 target="Python and FastAPI",
                 replacement="Python, FastAPI, and HTTPX",
                 reason="Match the role",
@@ -101,6 +114,7 @@ def test_parse_and_render_structured_result() -> None:
             "resume_summary": ["强化项目描述"],
             "resume_edits": [
                 {
+                    "operation": "replace_text",
                     "target": "Python and FastAPI",
                     "replacement": "Python, FastAPI, and HTTPX",
                     "reason": "匹配岗位",
@@ -120,6 +134,38 @@ def test_parse_and_render_structured_result() -> None:
     assert "## 自动验收：通过" in delivery
     assert "```latex" in delivery
     assert "# 面试准备" in delivery
+
+
+def test_can_replace_and_insert_items_without_changing_environments() -> None:
+    validation = apply_resume_edits(
+        ITEM_RESUME,
+        (
+            ResumeEdit(
+                operation="replace_item",
+                section="Projects",
+                item_index=0,
+                replacement="Built a guarded resume workflow with Python & FastAPI.",
+                reason="Tailor the first project bullet",
+            ),
+            ResumeEdit(
+                operation="insert_item_after",
+                section="Projects",
+                item_index=0,
+                replacement="Added deterministic LaTeX validation with 12 tests.",
+                reason="Add relevant evidence",
+            ),
+        ),
+    )
+
+    assert validation.accepted is True
+    assert validation.latex.count(r"\begin{itemize}") == ITEM_RESUME.count(
+        r"\begin{itemize}"
+    )
+    assert validation.latex.count(r"\end{itemize}") == ITEM_RESUME.count(
+        r"\end{itemize}"
+    )
+    assert validation.latex.count(r"\item ") == 2
+    assert r"Python \& FastAPI" in validation.latex
 
 
 def test_fallback_never_delivers_untrusted_agent_latex() -> None:

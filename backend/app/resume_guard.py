@@ -17,9 +17,12 @@ class ResumeGuardError(ValueError):
 
 @dataclass(frozen=True)
 class ResumeEdit:
-    target: str
-    replacement: str
+    operation: str
     reason: str
+    target: str = ""
+    replacement: str = ""
+    section: str = ""
+    item_index: int | None = None
 
 
 @dataclass(frozen=True)
@@ -87,11 +90,42 @@ def parse_structured_result(raw: str) -> StructuredResult:
     for index, item in enumerate(edits_data, start=1):
         if not isinstance(item, dict):
             raise ResumeGuardError(f"第 {index} 个简历修改不是对象")
+        operation = item.get("operation", "replace_text")
+        if operation not in {
+            "replace_text",
+            "replace_item",
+            "insert_item_after",
+            "delete_item",
+        }:
+            raise ResumeGuardError(f"第 {index} 个简历修改 operation 不受支持")
+        reason = _required_text(item, "reason")
+        if operation == "replace_text":
+            target = _required_text(item, "target")
+            replacement = _required_text(item, "replacement")
+            section = ""
+            item_index = None
+        else:
+            target = ""
+            replacement = (
+                ""
+                if operation == "delete_item"
+                else _required_text(item, "replacement")
+            )
+            section = _required_text(item, "section")
+            raw_item_index = item.get("item_index")
+            if not isinstance(raw_item_index, int) or raw_item_index < 0:
+                raise ResumeGuardError(
+                    f"第 {index} 个简历修改 item_index 必须是非负整数"
+                )
+            item_index = raw_item_index
         edits.append(
             ResumeEdit(
-                target=_required_text(item, "target"),
-                replacement=_required_text(item, "replacement"),
-                reason=_required_text(item, "reason"),
+                operation=operation,
+                reason=reason,
+                target=target,
+                replacement=replacement,
+                section=section,
+                item_index=item_index,
             )
         )
     return StructuredResult(
@@ -108,46 +142,24 @@ def apply_resume_edits(original: str, edits: tuple[ResumeEdit, ...]) -> ResumeVa
     if document_start < 0 or document_end < document_start:
         return ResumeValidation(original, False, ("原简历缺少完整 document 环境",))
 
-    replacements: list[tuple[int, int, str]] = []
     messages: list[str] = []
+    candidate = original
     for index, edit in enumerate(edits, start=1):
-        target = edit.target.strip()
-        replacement = edit.replacement.strip()
-        if len(target) < 4:
-            messages.append(f"第 {index} 处 target 太短，无法安全定位")
-            continue
-        if "\n" in replacement or "\r" in replacement:
-            messages.append(f"第 {index} 处 replacement 必须是单段纯文本")
-            continue
-        if _STRUCTURAL_COMMAND.search(target) or _STRUCTURAL_COMMAND.search(replacement):
-            messages.append(f"第 {index} 处试图修改 LaTeX 结构命令")
-            continue
-        occurrences = [match.start() for match in re.finditer(re.escape(target), original)]
-        if len(occurrences) != 1:
-            messages.append(f"第 {index} 处 target 在原简历中出现 {len(occurrences)} 次")
-            continue
-        start = occurrences[0]
-        end = start + len(target)
-        if start < document_start or end > document_end:
-            messages.append(f"第 {index} 处修改位于受保护的模板区域")
-            continue
-        max_length = max(len(target) + 80, math.ceil(len(target) * 1.5))
-        if len(replacement) > max_length:
-            messages.append(f"第 {index} 处新文案过长，可能破坏排版")
-            continue
-        replacements.append((start, end, escape_latex(replacement)))
+        replacement_error = _replacement_error(edit.replacement)
+        if replacement_error:
+            messages.append(f"第 {index} 处{replacement_error}")
+            break
+        try:
+            if edit.operation == "replace_text":
+                candidate = _replace_text(candidate, edit)
+            else:
+                candidate = _edit_item(candidate, edit)
+        except ResumeGuardError as exc:
+            messages.append(f"第 {index} 处{exc}")
+            break
 
     if messages:
         return ResumeValidation(original, False, tuple(messages))
-
-    ordered = sorted(replacements)
-    for previous, current in zip(ordered, ordered[1:]):
-        if previous[1] > current[0]:
-            return ResumeValidation(original, False, ("简历修改目标彼此重叠",))
-
-    candidate = original
-    for start, end, replacement in reversed(ordered):
-        candidate = candidate[:start] + replacement + candidate[end:]
 
     if candidate[:document_start] != original[:document_start]:
         return ResumeValidation(original, False, ("LaTeX 导言区发生变化",))
@@ -205,6 +217,108 @@ def safe_fallback_delivery(raw: str, original: str, reason: str) -> str:
 
 def escape_latex(value: str) -> str:
     return "".join(_LATEX_ESCAPES.get(char, char) for char in value)
+
+
+def _replacement_error(replacement: str) -> str | None:
+    if "\n" in replacement or "\r" in replacement:
+        return " replacement 必须是单段纯文本"
+    if _STRUCTURAL_COMMAND.search(replacement):
+        return " replacement 不能包含 LaTeX 结构命令"
+    if len(replacement) > 600:
+        return " replacement 超过 600 字，可能破坏排版"
+    return None
+
+
+def _replace_text(source: str, edit: ResumeEdit) -> str:
+    target = edit.target.strip()
+    replacement = edit.replacement.strip()
+    if len(target) < 4:
+        raise ResumeGuardError("target 太短，无法安全定位")
+    if _STRUCTURAL_COMMAND.search(target):
+        raise ResumeGuardError("试图修改 LaTeX 结构命令")
+    occurrences = [match.start() for match in re.finditer(re.escape(target), source)]
+    if len(occurrences) != 1:
+        raise ResumeGuardError(f"target 在当前简历中出现 {len(occurrences)} 次")
+    start = occurrences[0]
+    end = start + len(target)
+    document_start = source.find(r"\begin{document}")
+    document_end = source.rfind(r"\end{document}")
+    if start < document_start or end > document_end:
+        raise ResumeGuardError("修改位于受保护的模板区域")
+    max_length = max(len(target) + 120, math.ceil(len(target) * 1.75))
+    if len(replacement) > max_length:
+        raise ResumeGuardError("新文案过长，可能破坏排版")
+    return source[:start] + escape_latex(replacement) + source[end:]
+
+
+def _edit_item(source: str, edit: ResumeEdit) -> str:
+    if edit.item_index is None:
+        raise ResumeGuardError("缺少 item_index")
+    itemize_start, itemize_end = _itemize_bounds(source, edit.section)
+    item_matches = list(
+        re.finditer(r"(?m)^([ \t]*)\\item(?:[ \t]+)?", source[itemize_start:itemize_end])
+    )
+    if edit.operation == "insert_item_after":
+        if edit.item_index >= len(item_matches):
+            raise ResumeGuardError(
+                f"章节“{edit.section}”只有 {len(item_matches)} 个 item"
+            )
+    elif edit.item_index >= len(item_matches):
+        raise ResumeGuardError(
+            f"章节“{edit.section}”只有 {len(item_matches)} 个 item"
+        )
+
+    match = item_matches[edit.item_index]
+    start = itemize_start + match.start()
+    next_start = (
+        itemize_start + item_matches[edit.item_index + 1].start()
+        if edit.item_index + 1 < len(item_matches)
+        else itemize_end
+    )
+    indent = match.group(1)
+    if edit.operation == "replace_item":
+        replacement = f"{indent}\\item {escape_latex(edit.replacement.strip())}\n"
+        return source[:start] + replacement + source[next_start:]
+    if edit.operation == "delete_item":
+        return source[:start] + source[next_start:]
+    if edit.operation == "insert_item_after":
+        addition = f"{indent}\\item {escape_latex(edit.replacement.strip())}\n"
+        return source[:next_start] + addition + source[next_start:]
+    raise ResumeGuardError("不支持的 item 操作")
+
+
+def _itemize_bounds(source: str, section: str) -> tuple[int, int]:
+    escaped = re.escape(section.strip())
+    headers = list(
+        re.finditer(
+            rf"(?:\\logosection\{{[^{{}}]*\}}\{{{escaped}\}}|"
+            rf"\\section\*?\{{{escaped}\}})",
+            source,
+        )
+    )
+    if len(headers) != 1:
+        raise ResumeGuardError(f"章节“{section}”匹配到 {len(headers)} 次")
+    section_start = headers[0].end()
+    next_header = re.search(
+        r"\\(?:logosection\{[^{}]*\}\{|section\*?\{)", source[section_start:]
+    )
+    section_end = (
+        section_start + next_header.start()
+        if next_header
+        else source.rfind(r"\end{document}")
+    )
+    itemize = re.search(
+        r"\\begin\{itemize\}(?:\[[^\]]*\])?", source[section_start:section_end]
+    )
+    if itemize is None:
+        raise ResumeGuardError(f"章节“{section}”没有 itemize 列表")
+    itemize_start = section_start + itemize.end()
+    itemize_end_match = re.search(
+        r"\\end\{itemize\}", source[itemize_start:section_end]
+    )
+    if itemize_end_match is None:
+        raise ResumeGuardError(f"章节“{section}”的 itemize 未闭合")
+    return itemize_start, itemize_start + itemize_end_match.start()
 
 
 def _required_text(data: dict[str, Any], key: str) -> str:

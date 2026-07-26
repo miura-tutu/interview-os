@@ -136,6 +136,27 @@ def test_parse_and_render_structured_result() -> None:
     assert "# 面试准备" in delivery
 
 
+def test_more_than_twelve_edits_are_not_rejected_during_parsing() -> None:
+    raw = json.dumps(
+        {
+            "jd_analysis": "analysis",
+            "resume_summary": ["summary"],
+            "resume_edits": [
+                {
+                    "operation": "replace_text",
+                    "target": f"target-{index}",
+                    "replacement": f"replacement-{index}",
+                    "reason": "match JD",
+                }
+                for index in range(13)
+            ],
+            "interview_prep": "prep",
+        }
+    )
+
+    assert len(parse_structured_result(raw).resume_edits) == 13
+
+
 def test_can_replace_and_insert_items_without_changing_environments() -> None:
     validation = apply_resume_edits(
         ITEM_RESUME,

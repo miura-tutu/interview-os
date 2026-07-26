@@ -83,8 +83,6 @@ def parse_structured_result(raw: str) -> StructuredResult:
     edits_data = data.get("resume_edits", [])
     if not isinstance(edits_data, list):
         raise ResumeGuardError("resume_edits 必须是数组")
-    if len(edits_data) > 12:
-        raise ResumeGuardError("单次最多允许 12 处简历修改")
 
     edits: list[ResumeEdit] = []
     for index, item in enumerate(edits_data, start=1):

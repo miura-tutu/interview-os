@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
-import math
 from pathlib import Path
 import re
 import shutil
@@ -218,12 +217,8 @@ def escape_latex(value: str) -> str:
 
 
 def _replacement_error(replacement: str) -> str | None:
-    if "\n" in replacement or "\r" in replacement:
-        return " replacement 必须是单段纯文本"
     if _STRUCTURAL_COMMAND.search(replacement):
         return " replacement 不能包含 LaTeX 结构命令"
-    if len(replacement) > 600:
-        return " replacement 超过 600 字，可能破坏排版"
     return None
 
 
@@ -243,9 +238,6 @@ def _replace_text(source: str, edit: ResumeEdit) -> str:
     document_end = source.rfind(r"\end{document}")
     if start < document_start or end > document_end:
         raise ResumeGuardError("修改位于受保护的模板区域")
-    max_length = max(len(target) + 120, math.ceil(len(target) * 1.75))
-    if len(replacement) > max_length:
-        raise ResumeGuardError("新文案过长，可能破坏排版")
     return source[:start] + escape_latex(replacement) + source[end:]
 
 

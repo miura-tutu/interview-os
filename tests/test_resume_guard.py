@@ -157,6 +157,28 @@ def test_more_than_twelve_edits_are_not_rejected_during_parsing() -> None:
     assert len(parse_structured_result(raw).resume_edits) == 13
 
 
+def test_multiline_item_content_is_allowed_and_escaped() -> None:
+    validation = apply_resume_edits(
+        ITEM_RESUME,
+        (
+            ResumeEdit(
+                operation="replace_item",
+                section="Projects",
+                item_index=0,
+                replacement="Built the workflow with Python & FastAPI.\n"
+                "Added validation for 100% of generated patches.",
+                reason="match JD",
+            ),
+        ),
+    )
+
+    assert validation.accepted is True
+    assert "Python \\& FastAPI" in validation.latex
+    assert "100\\%" in validation.latex
+    assert validation.latex.count(r"\begin{itemize}") == 1
+    assert validation.latex.count(r"\end{itemize}") == 1
+
+
 def test_can_replace_and_insert_items_without_changing_environments() -> None:
     validation = apply_resume_edits(
         ITEM_RESUME,

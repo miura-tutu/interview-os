@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
+import re
 from typing import Any
 from uuid import uuid4
 
@@ -10,6 +11,40 @@ from backend.app.hermes import HermesClient
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+_LATEX_BLOCK = re.compile(r"```(?:latex|tex)\s*\n(?P<source>.*?)```", re.DOTALL | re.IGNORECASE)
+_BEGIN_DOCUMENT = r"\begin{document}"
+
+
+def stabilize_latex_output(output: str, original: str) -> str:
+    """Keep Agent-authored resume content while restoring template syntax."""
+    block = _LATEX_BLOCK.search(output)
+    original_begin = original.find(_BEGIN_DOCUMENT)
+    if block is None or original_begin < 0:
+        return output
+
+    candidate = block.group("source").strip()
+    command_names = set(re.findall(r"\\([A-Za-z@]+)", original))
+    if command_names:
+        names = "|".join(sorted(map(re.escape, command_names), key=len, reverse=True))
+        # A missing slash on a command invocation is valid-looking LaTeX text, so
+        # compilation alone cannot detect it. Restore only commands present in the
+        # uploaded template and only when they begin a source line.
+        candidate = re.sub(
+            rf"(?m)^([ \t]*)({names})(?=\s*(?:\{{|\[|\*))",
+            r"\1\\\2",
+            candidate,
+        )
+
+    candidate_begin = candidate.find(_BEGIN_DOCUMENT)
+    if candidate_begin < 0:
+        return output
+
+    original_preamble = original[:original_begin]
+    candidate_document = candidate[candidate_begin:]
+    stabilized = f"{original_preamble}{candidate_document}".rstrip()
+    return f"{output[:block.start('source')]}{stabilized}\n{output[block.end('source'):]}"
 
 
 @dataclass
@@ -55,7 +90,7 @@ class WorkflowService:
         workflow.status = "running"
         workflow.updated_at = now_iso()
         try:
-            await self._agent(
+            output = await self._agent(
                 workflow,
                 "orchestrator",
                 input_text=(
@@ -97,6 +132,9 @@ class WorkflowService:
                     "应包含高概率问题、考察点、基于真实简历的回答思路、知识缺口和可执行"
                     "准备清单。只输出给用户的最终交付，不要伪造子 Agent 的运行日志。"
                 ),
+            )
+            workflow.agents["orchestrator"].output = stabilize_latex_output(
+                output, resume
             )
             workflow.status = "completed"
         except Exception as exc:

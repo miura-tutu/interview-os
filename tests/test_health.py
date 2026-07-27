@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
 from backend.app.main import app
-from backend.app.workflows import workflow_service
+from backend.app.workflows import stabilize_latex_output, workflow_service
 
 
 def test_health() -> None:
@@ -80,3 +80,49 @@ def test_workflow_runs_one_autonomous_orchestrator(monkeypatch) -> None:
 def test_unknown_workflow_is_404() -> None:
     response = TestClient(app).get("/api/workflows/missing")
     assert response.status_code == 404
+
+
+def test_stabilize_latex_preserves_preamble_and_repairs_template_commands() -> None:
+    original = r"""\documentclass{article}
+\newcommand{\name}[1]{\textbf{#1}}
+\newcommand{\logosection}[2]{\section{#2}}
+\begin{document}
+\name{Original}
+\logosection{icon}{Experience}
+\begin{itemize}
+\item Original item
+\end{itemize}
+\end{document}
+"""
+    agent_output = r"""# JD 分析
+
+分析结果
+
+# 简历定制
+
+```latex
+\documentclass{book}
+renewcommand{\familydefault}{\sfdefault}
+\begin{document}
+name{Candidate}
+logosection{icon}{Experience}
+\begin{itemize}
+\item Modified item
+\end{itemize}
+\end{document}
+```
+
+# 面试准备
+
+准备内容
+"""
+
+    result = stabilize_latex_output(agent_output, original)
+
+    assert r"\documentclass{article}" in result
+    assert r"\documentclass{book}" not in result
+    assert r"\newcommand{\name}[1]{\textbf{#1}}" in result
+    assert r"\name{Candidate}" in result
+    assert r"\logosection{icon}{Experience}" in result
+    assert r"\item Modified item" in result
+    assert "Original item" not in result

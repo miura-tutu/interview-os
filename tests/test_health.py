@@ -66,6 +66,10 @@ def test_workflow_runs_one_autonomous_orchestrator(monkeypatch) -> None:
     assert calls[0]["session_id"].endswith("-orchestrator")
     assert "delegate_task" in calls[0]["instructions"]
     assert "至少两个" in calls[0]["instructions"]
+    assert "仅允许修改" in calls[0]["instructions"]
+    assert "不得修改导言区、宏定义、命令名、LaTeX 控制字符" in calls[0]["instructions"]
+    assert "原有 LaTeX 命令必须逐字保留" in calls[0]["instructions"]
+    assert "XeLaTeX compile" in calls[0]["instructions"]
     assert "负责过 Agent 评测平台" in calls[0]["input_text"]
     assert [event["event"] for event in workflow.agents["orchestrator"].events] == [
         "tool.started",
